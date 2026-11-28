@@ -8,6 +8,7 @@ type Message = {
     project_id: string;
     sender_id: string;
     content: string;
+    is_ai: boolean;
     created_at: string;
     sender: {
         id: string;
@@ -106,11 +107,17 @@ export default function TeamChat({
                             messages.map((message) => (
                                 <div key={message.id}>
                                     <div className="flex flex-wrap items-baseline gap-2">
-                                        <span className="text-sm font-semibold">
-                                            {message.sender?.display_name ||
-                                                message.sender?.email ||
-                                                "Unknown user"}
-                                        </span>
+                                        {message.is_ai ? (
+                                            <span className="rounded bg-uf-orange px-1.5 text-xs font-semibold text-white">
+                                                AI
+                                            </span>
+                                        ) : (
+                                            <span className="text-sm font-semibold">
+                                                {message.sender?.display_name ||
+                                                    message.sender?.email ||
+                                                    "Unknown user"}
+                                            </span>
+                                        )}
 
                                         <span className="text-xs text-gray-400">
                                             {new Date(
@@ -142,7 +149,7 @@ export default function TeamChat({
                     >
                         <input
                             className="min-w-0 flex-1 rounded-lg border p-2 text-sm"
-                            placeholder="Write a message..."
+                            placeholder="Write a message, or @ai to ask the AI"
                             value={draft}
                             onChange={(e) => setDraft(e.target.value)}
                             maxLength={2000}
@@ -154,7 +161,7 @@ export default function TeamChat({
                             disabled={sending || !draft.trim()}
                             className="rounded-md bg-uf-blue px-3 text-sm text-white disabled:opacity-50"
                         >
-                            Send
+                            {sending ? "..." : "Send"}
                         </button>
                     </form>
                 </div>
