@@ -44,8 +44,8 @@ def send(monkeypatch, text):
 
 
 def test_at_ai_posts_a_reply(monkeypatch):
-    inserted, asked = send(monkeypatch, "@ai what's left")
-    assert asked == ["what's left"]
+    inserted, asked = send(monkeypatch, "hey @ai, what's left")
+    assert asked == ["hey @ai, what's left"]
     assert inserted[1]["is_ai"] is True
     assert inserted[1]["content"] == "on track"
 
