@@ -6,6 +6,7 @@ class Settings(BaseSettings):
 
     supabase_url: str
     supabase_key: str
+    frontend_url: str = ""
 
 
 settings = Settings()
