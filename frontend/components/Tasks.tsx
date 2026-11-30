@@ -40,7 +40,12 @@ export default function Tasks(props: {
       .catch((e) => setError(e.message));
   }, [projectId]);
 
-  useEffect(load, [load]);
+  // poll so teammates' changes show up without a refresh, same as chat
+  useEffect(() => {
+    load();
+    const interval = window.setInterval(load, 5000);
+    return () => window.clearInterval(interval);
+  }, [load]);
 
   async function run(fn: () => Promise<unknown>) {
     setError("");
