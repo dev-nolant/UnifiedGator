@@ -1,6 +1,6 @@
+import logging
 import re
 
-import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -83,7 +83,9 @@ def send_message(
 def answer_ai(project_id: str, asker_id: str, question: str):
     try:
         answer = ask_ai(project_id, question)
-    except httpx.HTTPError:
+    except Exception:
+        # anything going wrong still posts a reply so "typing..." doesn't hang
+        logging.exception("ai answer failed")
         answer = "couldn't answer that one, try again in a sec"
 
     # sender is whoever asked, is_ai is what the ui keys off
