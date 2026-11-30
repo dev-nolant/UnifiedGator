@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     supabase_url: str
     supabase_key: str
     frontend_url: str = ""
+    openrouter_api_key: str = ""
+    openrouter_model: str = "anthropic/claude-haiku-5.5"
 
 
 settings = Settings()

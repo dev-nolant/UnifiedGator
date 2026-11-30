@@ -83,6 +83,7 @@ create table public.project_messages (
     project_id uuid not null references public.projects(id) on delete cascade,
     sender_id uuid not null references public.profiles(id) on delete cascade,
     content text not null check (char_length(content) between 1 and 2000),
+    is_ai boolean not null default false,
     created_at timestamptz not null default now()
 );
 
