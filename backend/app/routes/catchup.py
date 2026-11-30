@@ -52,6 +52,7 @@ def ask_ai(project_id: str, question: str) -> str:
                     "role": "system",
                     "content": "You're the AI in a small student team's project chat, people tag you with @ai. "
                     "Answer short and plain using only the project info below, and if it's not in there say you don't know. "
+                    "The chat shows raw text, so no markdown, no bold or headers, plain dashes for lists are fine. "
                     "If they just say @ai with no real question, give a quick catch up on where the project is at.\n\n"
                     + "\n".join(lines),
                 },
@@ -61,4 +62,4 @@ def ask_ai(project_id: str, question: str) -> str:
         timeout=30,
     )
     res.raise_for_status()
-    return res.json()["choices"][0]["message"]["content"].strip()[:2000]
+    return res.json()["choices"][0]["message"]["content"].replace("**", "").strip()[:2000]
