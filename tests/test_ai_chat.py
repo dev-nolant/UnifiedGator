@@ -54,3 +54,18 @@ def test_plain_message_skips_ai(monkeypatch):
     inserted, asked = send(monkeypatch, "@aiden you around")
     assert asked == []
     assert len(inserted) == 1
+
+
+def test_ai_failure_still_replies(monkeypatch):
+    def boom(pid, q):
+        raise RuntimeError("db fell over")
+
+    db = FakeDb()
+    monkeypatch.setattr(messages, "get_client", lambda: db)
+    monkeypatch.setattr(messages, "ask_ai", boom)
+    app.dependency_overrides[membership] = lambda: {"project_id": "p1", "role": "member", "user": {"id": "u1"}}
+    try:
+        TestClient(app).post("/projects/p1/messages", json={"content": "@ai hi"})
+    finally:
+        app.dependency_overrides.clear()
+    assert db.inserted[1]["is_ai"] is True
