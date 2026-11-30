@@ -58,6 +58,8 @@ export default function TeamChat({
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
+    const [me, setMe] = useState<Person | null>(null);
+    const [seenAt, setSeenAt] = useState(0);
     const bottomRef = useRef<HTMLDivElement>(null);
 
     const loadMessages = useCallback(async () => {
@@ -86,6 +88,48 @@ export default function TeamChat({
             )
             .catch(() => setPeople([]));
     }, [projectId]);
+
+    useEffect(() => {
+        api<Person>("/me").then(setMe).catch(() => setMe(null));
+    }, []);
+
+    const seenKey = `chat-seen-${projectId}`;
+
+    // remembered per browser, first visit starts from now so old history isn't "missed"
+    useEffect(() => {
+        let saved = Date.now();
+        try {
+            saved = Number(localStorage.getItem(seenKey)) || saved;
+            localStorage.setItem(seenKey, String(saved));
+        } catch {}
+        setSeenAt(saved);
+    }, [seenKey]);
+
+    const newest = messages[messages.length - 1];
+
+    useEffect(() => {
+        if (!open || !newest) return;
+        const time = new Date(newest.created_at).getTime();
+        setSeenAt(time);
+        try {
+            localStorage.setItem(seenKey, String(time));
+        } catch {}
+    }, [open, newest, seenKey]);
+
+    const missed = open || !me
+        ? []
+        : messages.filter(
+              (m) =>
+                  (m.is_ai || m.sender_id !== me.id) &&
+                  new Date(m.created_at).getTime() > seenAt
+          );
+    const pinged =
+        !!me &&
+        missed.some(
+            (m) =>
+                !m.is_ai &&
+                new RegExp(`@${escapeRegex(nameOf(me))}\\b`, "i").test(m.content)
+        );
 
     // ai is "typing" if the newest message asked it something in the last minute
     const last = messages[messages.length - 1];
@@ -299,10 +343,23 @@ export default function TeamChat({
             <div className="flex justify-end">
                 <button
                     onClick={() => setOpen((value) => !value)}
-                    className="flex items-center gap-2 rounded-lg bg-uf-blue px-5 py-3 font-semibold text-white shadow-lg hover:opacity-90"
+                    aria-label={`Chat${missed.length ? `, ${missed.length} missed` : ""}${pinged ? ", you were mentioned" : ""}`}
+                    className="relative flex items-center gap-2 rounded-lg bg-uf-blue px-5 py-3 font-semibold text-white shadow-lg hover:opacity-90"
                 >
+                    {pinged && (
+                        <span className="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-uf-orange text-xs font-bold text-white ring-2 ring-white">
+                            !
+                        </span>
+                    )}
+
                     <span>Chat</span>
                     <span>{open ? "-" : "+"}</span>
+
+                    {missed.length > 0 && (
+                        <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-uf-blue ring-2 ring-uf-blue">
+                            {missed.length > 9 ? "9+" : missed.length}
+                        </span>
+                    )}
                 </button>
             </div>
         </div>
