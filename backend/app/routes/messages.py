@@ -1,5 +1,7 @@
+import re
+
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.db import get_client
@@ -43,6 +45,7 @@ def list_messages(
 @router.post("", status_code=201)
 def send_message(
     body: MessageIn,
+    tasks: BackgroundTasks,
     m: dict = Depends(membership),
 ):
     content = body.content.strip()
@@ -63,19 +66,8 @@ def send_message(
         .data[0]
     )
 
-    if content.lower() == "@ai" or content.lower().startswith("@ai "):
-        try:
-            answer = ask_ai(m["project_id"], content[3:].strip() or "catch me up")
-        except httpx.HTTPError:
-            raise HTTPException(502, "AI didn't answer, try again")
-
-        # sender is whoever asked, is_ai is what the ui keys off
-        db.table("project_messages").insert({
-            "project_id": m["project_id"],
-            "sender_id": m["user"]["id"],
-            "content": answer,
-            "is_ai": True,
-        }).execute()
+    if re.search(r"(^|\s)@ai\b", content, re.IGNORECASE):
+        tasks.add_task(answer_ai, m["project_id"], m["user"]["id"], content)
 
     return (
         db.table("project_messages")
@@ -85,3 +77,19 @@ def send_message(
         .execute()
         .data
     )
+
+
+# runs after the response so the question shows up in chat right away
+def answer_ai(project_id: str, asker_id: str, question: str):
+    try:
+        answer = ask_ai(project_id, question)
+    except httpx.HTTPError:
+        answer = "couldn't answer that one, try again in a sec"
+
+    # sender is whoever asked, is_ai is what the ui keys off
+    get_client().table("project_messages").insert({
+        "project_id": project_id,
+        "sender_id": asker_id,
+        "content": answer,
+        "is_ai": True,
+    }).execute()

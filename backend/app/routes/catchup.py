@@ -50,8 +50,10 @@ def ask_ai(project_id: str, question: str) -> str:
             "messages": [
                 {
                     "role": "system",
-                    "content": "You help a small student team with their project. Answer short and plain, "
-                    "using only the project info below. If it's not in there, say you don't know.\n\n" + "\n".join(lines),
+                    "content": "You're the AI in a small student team's project chat, people tag you with @ai. "
+                    "Answer short and plain using only the project info below, and if it's not in there say you don't know. "
+                    "If they just say @ai with no real question, give a quick catch up on where the project is at.\n\n"
+                    + "\n".join(lines),
                 },
                 {"role": "user", "content": question},
             ],

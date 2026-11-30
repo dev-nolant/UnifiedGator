@@ -1,7 +1,13 @@
-﻿"use client";
+﻿﻿"use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+
+type Person = {
+    id: string;
+    email: string;
+    display_name: string | null;
+};
 
 type Message = {
     id: string;
@@ -10,12 +16,36 @@ type Message = {
     content: string;
     is_ai: boolean;
     created_at: string;
-    sender: {
-        id: string;
-        email: string;
-        display_name: string | null;
-    };
+    sender: Person;
 };
+
+type Mention = {
+    name: string;
+    color: string;
+};
+
+const AI: Mention = { name: "ai", color: "border-uf-orange text-uf-orange" };
+
+const COLORS = [
+    "border-blue-500 text-blue-600",
+    "border-green-500 text-green-600",
+    "border-purple-500 text-purple-600",
+    "border-pink-500 text-pink-600",
+    "border-teal-500 text-teal-600",
+    "border-red-500 text-red-600",
+];
+
+function nameOf(person: Person) {
+    return person.display_name || person.email.split("@")[0];
+}
+
+function mentionsAi(text: string) {
+    return /(^|\s)@ai\b/i.test(text);
+}
+
+function escapeRegex(text: string) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 export default function TeamChat({
     projectId,
@@ -24,9 +54,11 @@ export default function TeamChat({
 }) {
     const [open, setOpen] = useState(false);
     const [messages, setMessages] = useState<Message[]>([]);
+    const [people, setPeople] = useState<Mention[]>([]);
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
+    const bottomRef = useRef<HTMLDivElement>(null);
 
     const loadMessages = useCallback(async () => {
         try {
@@ -43,17 +75,85 @@ export default function TeamChat({
     }, [projectId]);
 
     useEffect(() => {
+        api<{ user: Person }[]>(`/projects/${projectId}/members`)
+            .then((members) =>
+                setPeople(
+                    members.map((m, i) => ({
+                        name: nameOf(m.user),
+                        color: COLORS[i % COLORS.length],
+                    }))
+                )
+            )
+            .catch(() => setPeople([]));
+    }, [projectId]);
+
+    // ai is "typing" if the newest message asked it something in the last minute
+    const last = messages[messages.length - 1];
+    const aiTyping =
+        !!last &&
+        !last.is_ai &&
+        mentionsAi(last.content) &&
+        Date.now() - new Date(last.created_at).getTime() < 60000;
+
+    useEffect(() => {
         void loadMessages();
 
         const interval = window.setInterval(() => {
             void loadMessages();
-        }, 4000);
+        }, aiTyping ? 1500 : 4000);
 
         return () => window.clearInterval(interval);
-    }, [loadMessages]);
+    }, [loadMessages, aiTyping]);
+
+    useEffect(() => {
+        bottomRef.current?.scrollIntoView();
+    }, [messages.length, aiTyping, open]);
+
+    const mentions = [AI, ...people];
+
+    const typedMention = draft.match(/(^|\s)@([^@\s]*)$/);
+    const suggestions = typedMention
+        ? mentions.filter((m) =>
+              m.name.toLowerCase().startsWith(typedMention[2].toLowerCase())
+          )
+        : [];
+
+    function pickMention(m: Mention) {
+        setDraft(draft.replace(/@[^@\s]*$/, `@${m.name} `));
+    }
+
+    function renderContent(text: string) {
+        // longest names first so "@Ann Lee" wins over "@Ann"
+        const names = mentions
+            .map((m) => m.name)
+            .sort((a, b) => b.length - a.length)
+            .map(escapeRegex);
+        const parts = text.split(new RegExp(`(@(?:${names.join("|")}))\\b`, "i"));
+
+        return parts.map((part, i) => {
+            const m = mentions.find(
+                (m) => `@${m.name}`.toLowerCase() === part.toLowerCase()
+            );
+            if (!m) return part;
+
+            return (
+                <span
+                    key={i}
+                    className={`rounded-full border px-1.5 font-medium ${m.color}`}
+                >
+                    {part}
+                </span>
+            );
+        });
+    }
 
     async function sendMessage(e: FormEvent) {
         e.preventDefault();
+
+        if (suggestions.length > 0) {
+            pickMention(suggestions[0]);
+            return;
+        }
 
         const content = draft.trim();
 
@@ -61,9 +161,10 @@ export default function TeamChat({
 
         setSending(true);
         setError("");
+        setDraft("");
 
         try {
-            await api<Message>(
+            const sent = await api<Message>(
                 `/projects/${projectId}/messages`,
                 {
                     method: "POST",
@@ -71,9 +172,9 @@ export default function TeamChat({
                 }
             );
 
-            setDraft("");
-            await loadMessages();
+            setMessages((prev) => [...prev, sent]);
         } catch (e) {
+            setDraft(content);
             setError(
                 e instanceof Error ? e.message : "Could not send message"
             );
@@ -130,11 +231,24 @@ export default function TeamChat({
                                     </div>
 
                                     <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700">
-                                        {message.content}
+                                        {renderContent(message.content)}
                                     </p>
                                 </div>
                             ))
                         )}
+
+                        {aiTyping && (
+                            <div className="flex items-center gap-2">
+                                <span className="rounded bg-uf-orange px-1.5 text-xs font-semibold text-white">
+                                    AI
+                                </span>
+                                <span className="animate-pulse text-sm text-gray-500">
+                                    typing...
+                                </span>
+                            </div>
+                        )}
+
+                        <div ref={bottomRef} />
                     </div>
 
                     {error && (
@@ -143,13 +257,28 @@ export default function TeamChat({
                         </p>
                     )}
 
+                    {suggestions.length > 0 && (
+                        <div className="flex flex-wrap gap-1 border-t px-3 pt-2">
+                            {suggestions.map((m) => (
+                                <button
+                                    key={m.name}
+                                    type="button"
+                                    onClick={() => pickMention(m)}
+                                    className={`rounded-full border px-2 text-sm ${m.color}`}
+                                >
+                                    @{m.name}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     <form
                         onSubmit={sendMessage}
                         className="flex gap-2 border-t p-3"
                     >
                         <input
                             className="min-w-0 flex-1 rounded-lg border p-2 text-sm"
-                            placeholder="Write a message, or @ai to ask the AI"
+                            placeholder="Write a message, @ someone or @ai"
                             value={draft}
                             onChange={(e) => setDraft(e.target.value)}
                             maxLength={2000}
@@ -161,7 +290,7 @@ export default function TeamChat({
                             disabled={sending || !draft.trim()}
                             className="rounded-md bg-uf-blue px-3 text-sm text-white disabled:opacity-50"
                         >
-                            {sending ? "..." : "Send"}
+                            Send
                         </button>
                     </form>
                 </div>
